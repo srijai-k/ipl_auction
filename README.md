@@ -14,6 +14,14 @@ node serve.mjs
 
 Then open http://localhost:8099. To use another port: `PORT=3000 node serve.mjs` (on Windows PowerShell: `$env:PORT=3000; node serve.mjs`).
 
+## Put it online (free)
+
+Import this repo on [Vercel](https://vercel.com) (free Hobby plan) with the default settings. `vercel.json` and `api/proxy.mjs` run the same IPL data passthrough as `serve.mjs`, so nothing else is needed.
+
+## Fake auction
+
+On your own computer (http://localhost:8099) there is a **Run a fake auction** button under the top bar. It plays out a pretend auction on the real 2027 players and purses so you can see how the live card, sales and purses will look. Nothing is saved; **Stop** puts the real data back. It doesn't show on the hosted site.
+
 ## What you see
 
 - **Home**: a big live card with the player up now, what he's going for, and who he's sold to, next to the latest sales. Below it, every team's logo and the money it has left, richest first. Tap a team to see its squad.

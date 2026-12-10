@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    { "source": "/api/:year(\\d{4})/:feed", "destination": "/api/proxy?_p=/api/:year/:feed" },
+    { "source": "/api/player", "destination": "/api/proxy?_p=/api/player" },
+    { "source": "/logo/:file", "destination": "/api/proxy?_p=/logo/:file" },
+    { "source": "/photo/:team/:file", "destination": "/api/proxy?_p=/photo/:team/:file" }
+  ]
+}

@@ -47,6 +47,7 @@
 
   // ---------- load ----------
   async function load() {
+    if (demo.on) return; // a fake auction is running
     const y = ui.season;
     try {
       const [teams, sold, unsold, pool, details] = await Promise.all([
@@ -90,7 +91,7 @@
     try {
       const d = await getJSON(`/api/${ui.season}/squad?team=${encodeURIComponent(short)}`);
       if (ui.team !== short) return;
-      squad = { team: short, players: d.players || [] };
+      squad = { team: short, players: [...(d.players || []), ...(demo.on ? demo.squads[short] || [] : [])] };
     } catch { if (!quiet) squad = { team: short, players: [] }; }
     renderSheet();
   }
@@ -104,6 +105,7 @@
   function renderStatus() {
     const el = $('#status'), txt = $('#status-text');
     el.className = 'status';
+    if (demo.on) { el.classList.add(data.status === 'completed' ? 'soon' : 'live'); txt.textContent = data.status === 'completed' ? 'Fake auction over' : 'Fake auction'; return; }
     if (data.status === 'loading') { txt.textContent = 'Loading'; return; }
     if (data.error && !data.teams.length) { txt.textContent = 'Offline'; return; }
     if (data.status === 'completed') { txt.textContent = 'Finished'; return; }
@@ -231,6 +233,9 @@
         <div><div class="who">${esc(p.displayName)}</div><div class="meta">to ${esc(p.soldTeam?.shortName)}</div></div>
         <div class="amt num">${money(p.winningBid)}</div></li>`;
     }).join('') : '';
+    // only animate when something new is shown (new player, a sale), not on every bid
+    const key = (f ? 'sold:' + f.id : now ? 'up:' + now.id : 'top') + '|' + latest.map(p => p.id).join(',');
+    el.classList.toggle('still', key === renderLive.key); renderLive.key = key;
     el.innerHTML = `${main}
       <div class="lv-feed">
         <p class="lv-k">${data.status === 'completed' ? 'Top sales' : 'Latest sales'}</p>
@@ -410,6 +415,7 @@
   // ---------- season ----------
   $('#season').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || b.dataset.y === ui.season) return;
+    if (demo.on) stopDemo();
     ui.season = b.dataset.y; localStorage.setItem('ipl-season', ui.season);
     data = { details: null, teams: [], sold: [], unsold: [], pool: [], status: 'loading', loadedAt: 0, error: '' };
     ui.soldFilter = 'all'; ui.listFilter = 'all'; flash = null; if (ui.player) closePlayer(); if (ui.team) closeTeam();
@@ -670,8 +676,115 @@
   function render() {
     $('#season-label').textContent = ui.season;
     $$('#season button').forEach(b => b.classList.toggle('on', b.dataset.y === ui.season));
-    renderStatus(); renderTeams(); renderLive(); renderSold(); renderList(); renderSheet(); renderGlow();
+    renderStatus(); renderDemo(); renderTeams(); renderLive(); renderSold(); renderList(); renderSheet(); renderGlow();
   }
+
+  // ---------- fake auction (only when running on this computer) ----------
+  // Plays out a pretend auction on a copy of the real 2027 data: players come up in
+  // lot order, teams bid against each other, then each is sold or goes unsold.
+  // Nothing is saved; Stop puts the real data back.
+  const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  const demo = { on: false, speed: 1, timer: 0, real: null, squads: {}, lot: null };
+  const later = (fn, ms) => { clearTimeout(demo.timer); demo.timer = setTimeout(fn, ms / demo.speed); };
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  // IPL bid steps: 5 L up to 1 Cr, then 10 L, 20 L, 25 L
+  const bump = bid => bid < 1 ? 0.05 : bid < 2 ? 0.1 : bid < 5 ? 0.2 : 0.25;
+  const canBuy = (t, p, price) => t.purseRemaining >= price && t.totalPlayers < MAX_SQUAD && (!p.isOverseas || t.overseas < MAX_OVERSEAS);
+  const teamRef = t => ({ id: t.id, name: t.name, shortName: t.shortName });
+
+  function startDemo() {
+    if (demo.on || !data.pool.length) return;
+    clearTimeout(timer); // pause the real refreshing
+    demo.real = data;
+    data = structuredClone(data);
+    data.status = 'live'; data.sold = []; data.unsold = []; data.loadedAt = Date.now();
+    data.pool.sort((a, b) => (a.lotNo || 1e9) - (b.lotNo || 1e9));
+    demo.on = true; demo.squads = {}; flash = null;
+    people.clear();
+    setTab('teams'); window.scrollTo({ top: 0, behavior: 'smooth' });
+    render(); nextLot();
+  }
+  function stopDemo() {
+    if (!demo.on) return;
+    clearTimeout(demo.timer);
+    demo.on = false; data = demo.real; demo.real = null; flash = null;
+    people.clear();
+    if (ui.player) closePlayer();
+    if (ui.team) loadSquad(ui.team, true);
+    render(); load();
+  }
+
+  function nextLot() {
+    flash = null;
+    const p = data.pool[0];
+    if (!p) { data.status = 'completed'; render(); toast('The fake auction is over.'); return; }
+    // how high the room will go for him: most go near base, a few spark a bidding war
+    const r = Math.random();
+    p._value = r < 0.22 ? 0 : p.basePrice * (1 + Math.pow(Math.random(), 1.8) * (p.capped ? 9 : 4));
+    p.status = 'in_auction'; p.currentBid = null; p.currentBidTeam = null;
+    demo.lot = p; data.loadedAt = Date.now();
+    render();
+    later(bid, 1800);
+  }
+  function bid() {
+    const p = demo.lot; if (!p || !demo.on) return;
+    data.loadedAt = Date.now();
+    if (p.currentBid == null) {
+      // opening bid at base price, or nobody wants him
+      const keen = data.teams.filter(t => canBuy(t, p, p.basePrice));
+      if (p._value < p.basePrice || !keen.length) return hammer(null);
+      p.currentBid = p.basePrice; p.currentBidTeam = teamRef(pick(keen));
+    } else {
+      // quick back-and-forth: sometimes two or three steps at once
+      let next = p.currentBid;
+      for (let i = 0, n = 1 + Math.floor(Math.random() * 3); i < n; i++) next = r2(next + bump(next));
+      const rivals = data.teams.filter(t => t.shortName !== p.currentBidTeam.shortName && canBuy(t, p, next));
+      if (next > p._value || !rivals.length) return hammer(teamOf(p.currentBidTeam.shortName));
+      p.currentBid = next; p.currentBidTeam = teamRef(pick(rivals));
+    }
+    renderLive();
+    later(bid, 650 + Math.random() * 650);
+  }
+  function hammer(t) {
+    const p = demo.lot; demo.lot = null;
+    data.pool = data.pool.filter(x => x !== p);
+    const price = p.currentBid;
+    delete p._value; delete p.currentBid; delete p.currentBidTeam;
+    if (t) {
+      const s = { ...p, status: 'sold', squadStatus: 'new', winningBid: price, soldTeam: teamRef(t), team: teamRef(t), seenAt: Date.now() };
+      data.sold.push(s);
+      t.purseSpent = r2((t.purseSpent || 0) + price); t.purseRemaining = r2(t.purseRemaining - price);
+      t.totalPlayers++; t.playersBought = (t.playersBought || 0) + 1; if (p.isOverseas) t.overseas++;
+      (demo.squads[t.shortName] ||= []).push(s);
+      if (squad.team === t.shortName && squad.players) squad.players.push(s);
+      toast(`${logo(t, 'xs')}${esc(p.displayName)} to ${esc(t.shortName)} for ${money(price)}`);
+      flash = { player: s, until: Date.now() + 1e9 };
+    } else {
+      data.unsold.push({ ...p, status: 'unsold' });
+      toast(`${esc(p.displayName)} goes unsold`);
+    }
+    render();
+    later(nextLot, t ? 3600 : 2200);
+  }
+
+  function renderDemo() {
+    const el = $('#demo-bar');
+    const show = LOCAL && (demo.on || (data.pool.length > 0 && data.status !== 'completed'));
+    el.hidden = !show;
+    if (!show) return;
+    el.classList.toggle('on', demo.on);
+    el.innerHTML = demo.on
+      ? `<span class="db-dot"></span><span class="db-text"><b>Fake auction</b><span class="soft"> · not real, uses the real players and purses</span></span>
+         <span class="db-speed">${[1, 3].map(s => `<button data-speed="${s}" class="${demo.speed === s ? 'on' : ''}">${s}×</button>`).join('')}</span>
+         <button class="db-stop" data-demo="stop">Stop</button>`
+      : `<span class="db-text soft">See how it will look on the day</span><button class="db-go" data-demo="start">▶ Run a fake auction</button>`;
+  }
+  $('#demo-bar').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.demo === 'start') startDemo();
+    else if (b.dataset.demo === 'stop') stopDemo();
+    else if (b.dataset.speed) { demo.speed = +b.dataset.speed; renderDemo(); }
+  });
 
   render();
   load();
