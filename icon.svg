@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#232329"/>
+      <stop offset="1" stop-color="#121215"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".3" cy=".22" r=".75">
+      <stop offset="0" stop-color="#E0896A" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#E0896A" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F6C3A9"/>
+      <stop offset="1" stop-color="#E0896A"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#bg)"/>
+  <rect width="64" height="64" rx="15" fill="url(#glow)"/>
+  <!-- gavel: head and handle, tilted -->
+  <g transform="translate(35 27) rotate(-45)">
+    <rect x="-3" y="2" width="6" height="30" rx="3" fill="#F2F2F5"/>
+    <rect x="-15" y="-9" width="30" height="16" rx="4.5" fill="url(#wood)"/>
+    <rect x="-10.5" y="-9" width="3.2" height="16" fill="#121215" opacity=".28"/>
+    <rect x="7.3" y="-9" width="3.2" height="16" fill="#121215" opacity=".28"/>
+  </g>
+  <!-- sound block -->
+  <rect x="9" y="48" width="24" height="6.5" rx="3.25" fill="#F2F2F5" opacity=".9"/>
+</svg>
