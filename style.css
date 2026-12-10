@@ -395,4 +395,30 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, .team-sheet::-webkit-scrollbar
 .db-speed button.on { background: var(--ink); color: var(--on-pill); }
 .db-stop { border: 0; padding: 6px 14px; border-radius: 999px; background: var(--ink); color: var(--on-pill); font-size: 13px; font-weight: 600; }
 @media (max-width: 720px) { .demo-bar .db-text .soft { display: none; } }
-.live.still, .live.still * { animation: none !important; }
+.live.still, .live.still *:not(.lv-anim) { animation: none !important; }
+
+/* ---------- live card colour fades into the bidding team ---------- */
+@property --tc { syntax: '<color>'; inherits: true; initial-value: #E0896A; }
+.live { --tc: #E0896A; transition: --tc 1.6s ease; }
+.lv-main:not(.sold) { background: linear-gradient(160deg, color-mix(in srgb, var(--tc) 22%, var(--card-top)) 0%, var(--card-bottom) 70%); }
+.lv-main:not(.sold)::before { background: radial-gradient(closest-side, color-mix(in srgb, var(--tc) 45%, transparent), transparent); }
+
+/* ---------- right side of the live card: photo with the team logo centred behind ---------- */
+.lv-main > .lv-fig { position: absolute; z-index: 0; right: 0; bottom: 0; height: 92%; max-height: 330px; aspect-ratio: 1; pointer-events: none; }
+.lv-fig .lv-teamlogo { position: absolute; left: 50%; top: 50%; width: 66%; height: auto; transform: translate(-50%, -50%); --lo: 1;
+  filter: drop-shadow(0 18px 36px rgba(0,0,0,.45)); }
+.lv-fig.has-photo .lv-teamlogo { top: 40%; width: 74%; --lo: .5; }
+.lv-main > .lv-fig .lv-photo { position: absolute; inset: 0; right: 0; bottom: 0; width: 100%; height: 100%; max-height: none; object-fit: contain; object-position: 50% 100%; }
+.lv-main:has(.lv-photo) .lv-initials { display: none; }
+/* slow and soft: logos crossfade, the photo eases in once */
+.live .lv-fig .lv-teamlogo.in { animation: logoFadeIn 1400ms linear both; }
+.live .lv-fig .lv-teamlogo.out { animation: logoFadeOut 1400ms linear both; }
+.live .lv-fig .lv-photo { animation: photoIn 1100ms cubic-bezier(.2,.7,.2,1) both; }
+@keyframes logoFadeIn { from { opacity: 0; transform: translate(-50%, -50%) scale(.985); } to { opacity: var(--lo); transform: translate(-50%, -50%) scale(1); } }
+@keyframes logoFadeOut { from { opacity: calc(var(--lo) * var(--from, 1)); } to { opacity: 0; } }
+@keyframes photoIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@media (max-width: 720px) { .lv-main > .lv-fig { height: 70%; } }
+@media (prefers-reduced-motion: reduce) { .live .lv-anim { animation: none !important; } .lv-fig .lv-teamlogo { opacity: var(--lo); } }
+/* softer logos on the live card: less saturated and a little darker, so they sit in the card's tint */
+.lv-fig .lv-teamlogo { --lo: .78; filter: saturate(.5) brightness(.8) contrast(.92) drop-shadow(0 18px 36px rgba(0,0,0,.4)); }
+.lv-fig.has-photo .lv-teamlogo { --lo: .42; filter: saturate(.45) brightness(.75) contrast(.9) blur(.4px); }

@@ -163,9 +163,16 @@
   // The IPL site keeps a headshot per player under their team. Players new to the
   // IPL have none, so they get their initials.
   // A traded player may not have a photo under his new team yet, so try his old team next.
+  // Extra photos for players the IPL site has none for: BCCI domestic profiles, then free Wikimedia Commons photos.
+  let extraPhotos = {};
+  fetch('/photos.json').then(r => r.ok ? r.json() : {}).then(m => { extraPhotos = m || {}; if (data.teams.length) render(); }).catch(() => {});
   function photoSrcs(p) {
-    if (!p.cricvizId) return [];
-    return [...new Set([p.team?.id, p.soldTeam?.id, p.previousTeam?.id].filter(Boolean))].map(t => `/photo/${t}/${p.cricvizId}.png`);
+    const ipl = p.cricvizId ? [...new Set([p.team?.id, p.soldTeam?.id, p.previousTeam?.id].filter(Boolean))].map(t => `/photo/${t}/${p.cricvizId}.png`) : [];
+    const x = extraPhotos[p.id];
+    // photos added by hand to the photos/ folder win over everything else
+    if (x?.file) return [`/photos/${x.file.split('/').map(encodeURIComponent).join('/')}`, ...ipl];
+    const more = !x ? [] : x.bcci ? [`/photo/bcci/${x.bcci}.png`] : x.commons ? [`https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(x.commons)}?width=400`] : [];
+    return [...ipl, ...more];
   }
   const imgTag = (p, cls, alt = '') => { const [a, ...rest] = photoSrcs(p); return a ? `<img${cls ? ` class="${cls}"` : ''} src="${a}" data-next="${rest.join(' ')}" alt="${alt}" loading="lazy" onerror="nextPhoto(this)">` : ''; };
   window.nextPhoto = img => { const [n, ...rest] = (img.dataset.next || '').split(' ').filter(Boolean); if (n) { img.dataset.next = rest.join(' '); img.src = n; } else img.remove(); };
@@ -187,6 +194,22 @@
     const marked = sorted.find(p => LIVE_STATUS.test(p.status || '') || bidOf(p) != null);
     return { now: marked || sorted[0] || null, next: sorted.filter(p => p !== (marked || sorted[0])).slice(0, 3) };
   }
+  // The right side of the live card: his photo with the team bidding (or that bought him)
+  // centred behind it. Animations are timed from when things changed, not from each redraw,
+  // so a new bid never restarts them: the photo eases in once, logos crossfade slowly.
+  const FADE = 1400;
+  const fig = { pid: null, pidAt: 0, team: null, prev: null, at: 0, from: 1 };
+  function figure(p, t) {
+    const now = Date.now(), short = t?.shortName || null;
+    if (p.id !== fig.pid) Object.assign(fig, { pid: p.id, pidAt: now, team: short, prev: null, at: now });
+    // the old logo fades out from wherever it had got to, so nothing jumps
+    else if (short !== fig.team) Object.assign(fig, { prev: fig.team, from: fig.team ? Math.min(1, (now - fig.at) / FADE) : 0, team: short, at: now });
+    const since = now - fig.at, d = ms => `animation-delay:-${ms}ms`;
+    const logoImg = (sh, cls) => { const tm = teamOf(sh); return tm ? `<img class="lv-teamlogo lv-anim ${cls}" style="${d(since)}${cls === 'out' ? `;--from:${fig.from.toFixed(3)}` : ''}" src="/logo/${esc(tm.id)}.svg" alt="">` : ''; };
+    const logos = (fig.prev && since < FADE ? logoImg(fig.prev, 'out') : '') + (fig.team ? logoImg(fig.team, 'in') : '');
+    const photo = imgTag(p, 'lv-photo lv-anim', esc(p.displayName)).replace('<img ', `<img style="${d(now - fig.pidAt)}" `);
+    return `<span class="lv-fig${photo ? ' has-photo' : ''}">${logos}${photo}</span>${fig.team || photo ? '' : `<span class="lv-initials">${initials(p.displayName)}</span>`}`;
+  }
   function renderLive() {
     const el = $('#live');
     if (!data.teams.length) { el.innerHTML = ''; return; }
@@ -199,7 +222,7 @@
     let main;
     if (f) {
       const t = teamOf(f.soldTeam?.shortName);
-      main = `<div class="lv-main sold" ${tap(f)} style="--tc:${color(f.soldTeam?.shortName)}">${bigPhoto(f)}
+      main = `<div class="lv-main sold" ${tap(f)}>${figure(f, t)}
         <p class="lv-k"><span class="hammer">Sold</span></p>
         <h2 class="lv-name">${esc(f.displayName)}</h2>
         <p class="lv-meta">${esc(role(f.role))} · ${esc(f.nationality)}</p>
@@ -208,7 +231,7 @@
       </div>`;
     } else if (now && data.status !== 'completed') {
       const bid = bidOf(now), bt = bidTeamOf(now), btTeam = bt && teamOf(bt.shortName || bt);
-      main = `<div class="lv-main" ${tap(now)}>${bigPhoto(now)}
+      main = `<div class="lv-main" ${tap(now)}>${figure(now, btTeam)}
         <p class="lv-k">${isLive ? '<span class="pulse"></span>On the block now' : 'First up'}${now.lotNo ? ` · lot ${esc(now.lotNo)}` : ''}</p>
         <h2 class="lv-name">${esc(now.displayName)}</h2>
         <p class="lv-meta">${esc(role(now.role))} · ${esc(now.nationality)}${now.isOverseas ? ' · overseas' : ''}</p>
@@ -218,7 +241,7 @@
       </div>`;
     } else if (latest[0]) {
       const top = [...data.sold].sort((a, b) => b.winningBid - a.winningBid)[0], t = teamOf(top.soldTeam?.shortName);
-      main = `<div class="lv-main sold" ${tap(top)} style="--tc:${color(top.soldTeam?.shortName)}">${bigPhoto(top)}
+      main = `<div class="lv-main sold" ${tap(top)}>${figure(top, t)}
         <p class="lv-k">Biggest buy</p>
         <h2 class="lv-name">${esc(top.displayName)}</h2>
         <p class="lv-meta">${esc(role(top.role))} · ${esc(top.nationality)}</p>
@@ -233,6 +256,9 @@
         <div><div class="who">${esc(p.displayName)}</div><div class="meta">to ${esc(p.soldTeam?.shortName)}</div></div>
         <div class="amt num">${money(p.winningBid)}</div></li>`;
     }).join('') : '';
+    // the card's colour fades into the team bidding (or the buyer): set on the box that stays, so it can transition
+    const who = f ? f.soldTeam?.shortName : now && data.status !== 'completed' ? bidTeamOf(now)?.shortName : latest[0] ? [...data.sold].sort((a, b) => b.winningBid - a.winningBid)[0].soldTeam?.shortName : null;
+    el.style.setProperty('--tc', who ? color(who) : '#E0896A');
     // only animate when something new is shown (new player, a sale), not on every bid
     const key = (f ? 'sold:' + f.id : now ? 'up:' + now.id : 'top') + '|' + latest.map(p => p.id).join(',');
     el.classList.toggle('still', key === renderLive.key); renderLive.key = key;
@@ -544,7 +570,8 @@
         </div>
       </div>
       <p class="pp-price">${priceLine(p)}</p>
-      ${body}`;
+      ${body}
+      ${!p.cricvizId && extraPhotos[p.id]?.commons ? `<p class="pp-src">Photo: <a href="https://commons.wikimedia.org/wiki/File:${encodeURIComponent(extraPhotos[p.id].commons)}" target="_blank" rel="noopener">Wikimedia Commons</a></p>` : ''}`;
   }
 
   // ---------- background light: the team you are looking at ----------
