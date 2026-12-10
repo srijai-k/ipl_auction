@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0F0F12" />
+  <title>IPL Auction</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="glow" id="glow" aria-hidden="true"></div>
+
+  <header class="top">
+    <span class="mark">IPL Auction <span id="season-label">2027</span></span>
+    <div class="top-right">
+      <span class="status" id="status"><span class="dot"></span><span id="status-text">Loading</span></span>
+      <div class="season" id="season" role="group" aria-label="Season">
+        <button data-y="2027" class="on">2027</button>
+        <button data-y="2026">2026</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- TEAMS -->
+    <section class="view active" id="view-teams">
+      <div class="hero">
+        <h1 class="display" id="teams-title">&nbsp;</h1>
+        <p class="sub" id="teams-sub"></p>
+      </div>
+      <section class="live" id="live" aria-live="polite"></section>
+      <div class="team-grid" id="team-grid"></div>
+    </section>
+
+    <!-- SOLD -->
+    <section class="view" id="view-sold">
+      <div class="hero">
+        <h1 class="display" id="sold-title">&nbsp;</h1>
+        <p class="sub" id="sold-sub"></p>
+      </div>
+      <div class="chips" id="sold-filter"></div>
+      <ol class="rows" id="sold-list"></ol>
+      <div id="unsold-wrap" hidden>
+        <p class="label mt">Unsold</p>
+        <ol class="rows" id="unsold-list"></ol>
+      </div>
+    </section>
+
+    <!-- AUCTION LIST -->
+    <section class="view" id="view-list">
+      <div class="hero">
+        <h1 class="display" id="list-title">&nbsp;</h1>
+        <p class="sub" id="list-sub"></p>
+      </div>
+      <div class="chips" id="list-filter"></div>
+      <input class="search" id="list-search" type="search" placeholder="Search a player, country or role" aria-label="Search players" />
+      <div id="list-body"></div>
+    </section>
+  </main>
+
+  <!-- one team, slides up over everything -->
+  <div class="sheet-back" id="team-back" hidden></div>
+  <section class="team-sheet" id="team-sheet" hidden aria-modal="true" role="dialog">
+    <button class="close" id="team-close" aria-label="Close">✕</button>
+    <div id="team-body"></div>
+  </section>
+
+  <!-- one player, opens over everything -->
+  <div class="sheet-back player-back" id="player-back" hidden></div>
+  <section class="team-sheet player-sheet" id="player-sheet" hidden aria-modal="true" role="dialog">
+    <button class="close" id="player-close" aria-label="Close">✕</button>
+    <div id="player-body"></div>
+  </section>
+
+  <nav class="lensbar" id="lensbar" role="tablist" aria-label="Sections"></nav>
+  <div class="toast" id="toast" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>
