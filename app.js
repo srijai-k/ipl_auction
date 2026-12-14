@@ -59,7 +59,7 @@
       ]);
       if (y !== ui.season) return; // season changed while loading
       data = {
-        details, status: teams.auctionStatus || 'upcoming',
+        details, status: liveStatus(teams.auctionStatus, details, sold.players, unsold.players),
         teams: teams.teams || [], sold: sold.players || [], unsold: unsold.players || [], pool: pool.players || [],
         loadedAt: Date.now(), error: '',
       };
@@ -77,10 +77,21 @@
     render();
     schedule();
   }
+  // The official status flag can lag on the day: once the start time has passed and players
+  // are being sold, treat it as live whatever the flag says.
+  function liveStatus(flag, details, sold, unsold) {
+    const f = String(flag || 'upcoming').toLowerCase();
+    if (/complete|finish|over|ended|closed/.test(f)) return 'completed';
+    if (f !== 'upcoming') return f;
+    const t = details?.auctionDate ? new Date(`${details.auctionDate}T${details.auctionTime || '11:00:00'}+05:30`) : null;
+    return t && Date.now() >= t && ((sold || []).length || (unsold || []).length) ? 'live' : 'upcoming';
+  }
   function schedule() {
     clearTimeout(timer);
-    const s = data.status;
-    const wait = data.error ? 20000 : s === 'completed' ? 0 : s === 'upcoming' ? 60000 : 15000;
+    const s = data.status, t = startTime();
+    // check every 8 seconds from 15 minutes before the start, even if the flag still says upcoming
+    const soon = t && Date.now() >= t - 15 * 60000;
+    const wait = data.error ? 15000 : s === 'completed' ? 0 : s === 'upcoming' && !soon ? 60000 : 8000;
     if (wait) timer = setTimeout(load, wait);
   }
   // Refresh right away when you come back to the tab.
