@@ -206,8 +206,12 @@
     const sorted = [...data.pool].sort((a, b) => ((a.setNo ?? 1e9) - (b.setNo ?? 1e9)) || ((a.lotNo || 1e9) - (b.lotNo || 1e9)));
     const marked = sorted.find(p => LIVE_STATUS.test(p.status || '') || bidOf(p) != null);
     if (marked || demo.on || sorted[0]?.setNo == null) return { now: marked || sorted[0] || null, next: sorted.filter(p => p !== (marked || sorted[0])).slice(0, 3) };
-    const no = sorted[0].setNo, inSet = sorted.filter(p => p.setNo === no);
-    const nextSet = sorted.filter(p => p.setNo !== no);
+    // the set in play is the latest one getting results; players skipped in earlier sets
+    // (held back or withdrawn) stay in the feed and mustn't pin the card to an old set
+    const lastDone = Math.max(-Infinity, ...[...data.sold, ...data.unsold].map(p => p.setNo).filter(n => n != null));
+    const no = sorted.some(p => p.setNo === lastDone) ? lastDone : (sorted.find(p => p.setNo > lastDone) || sorted[0]).setNo;
+    const inSet = sorted.filter(p => p.setNo === no);
+    const nextSet = sorted.filter(p => p.setNo > no);
     return { set: { no, players: inSet, nextNo: nextSet[0]?.setNo, nextRole: setRole(nextSet.filter(p => p.setNo === nextSet[0]?.setNo)) }, now: null, next: [] };
   }
   function setRole(ps) {
