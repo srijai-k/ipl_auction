@@ -422,3 +422,15 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, .team-sheet::-webkit-scrollbar
 /* softer logos on the live card: less saturated and a little darker, so they sit in the card's tint */
 .lv-fig .lv-teamlogo { --lo: .78; filter: saturate(.5) brightness(.8) contrast(.92) drop-shadow(0 18px 36px rgba(0,0,0,.4)); }
 .lv-fig.has-photo .lv-teamlogo { --lo: .42; filter: saturate(.45) brightness(.75) contrast(.9) blur(.4px); }
+
+/* ---------- set in play (the feed doesn't say who's under the hammer) ---------- */
+.lv-set .lv-name, .lv-set .lv-meta, .lv-set .lv-next { max-width: none; }
+.lv-setlist { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
+.lv-setlist li { display: flex; align-items: center; gap: 10px; background: var(--chip); border-radius: 16px; padding: 8px 12px 8px 8px; cursor: pointer; transition: background .2s; }
+.lv-setlist li:hover { background: var(--ink-08); }
+.lv-setlist .who { font-weight: 500; font-size: 14.5px; }
+.lv-setlist .meta { color: var(--ink-42); font-size: 12.5px; }
+.hammer.unsold { background: var(--raised); color: var(--ink-62); }
+.lv-price.soft { color: var(--ink-42); }
+.lv-feed .rows li.unsold .who { color: var(--ink-62); }
+.lv-feed .rows li.unsold .amt { color: var(--ink-42); }

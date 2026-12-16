@@ -36,9 +36,9 @@
     let seen = {};
     try { seen = JSON.parse(localStorage.getItem(seenKey())) || {}; } catch {}
     const first = !localStorage.getItem(seenKey());
-    const fresh = [];
+    const fresh = [], now = Date.now();
     for (const p of sold) {
-      if (!(p.id in seen)) { seen[p.id] = first ? 0 : Date.now(); if (!first) fresh.push(p); }
+      if (!(p.id in seen)) { seen[p.id] = first ? 0 : now; if (!first) fresh.push(p); }
     }
     localStorage.setItem(seenKey(), JSON.stringify(seen));
     for (const p of sold) p.seenAt = seen[p.id] || 0;
@@ -63,10 +63,10 @@
         teams: teams.teams || [], sold: sold.players || [], unsold: unsold.players || [], pool: pool.players || [],
         loadedAt: Date.now(), error: '',
       };
-      const fresh = markSeen(data.sold);
+      const fresh = markSeen([...data.sold, ...data.unsold]);
       if (fresh.length) {
-        const p = fresh[fresh.length - 1], t = teamOf(p.soldTeam?.shortName);
-        toast(`${logo(t, 'xs')}${esc(p.displayName)} to ${esc(p.soldTeam?.shortName)} for ${money(p.winningBid)}`);
+        const p = fresh.filter(x => x.soldTeam).pop() || fresh[fresh.length - 1], t = teamOf(p.soldTeam?.shortName);
+        toast(p.soldTeam ? `${logo(t, 'xs')}${esc(p.displayName)} to ${esc(p.soldTeam?.shortName)} for ${money(p.winningBid)}` : `${esc(p.displayName)} goes unsold`);
         flash = { player: p, until: Date.now() + 12000 };
         setTimeout(() => { if (flash && Date.now() >= flash.until) { flash = null; renderLive(); } }, 12100);
       }
@@ -200,10 +200,19 @@
   const LIVE_STATUS = /live|in[_-]?auction|on[_-]?auction|bidding|current|ongoing|in[_-]?progress/i;
   const bidOf = p => p.currentBid ?? p.liveBid ?? p.highestBid ?? p.currentPrice ?? null;
   const bidTeamOf = p => p.currentBidTeam || p.biddingTeam || p.highestBidder || p.leadingTeam || null;
+  // The official feed doesn't say who is under the hammer, and the order inside a set is drawn
+  // on the day, so (outside the fake auction) we show the set in play and who's left in it.
   function upNow() {
-    const sorted = [...data.pool].sort((a, b) => (a.lotNo || 1e9) - (b.lotNo || 1e9));
+    const sorted = [...data.pool].sort((a, b) => ((a.setNo ?? 1e9) - (b.setNo ?? 1e9)) || ((a.lotNo || 1e9) - (b.lotNo || 1e9)));
     const marked = sorted.find(p => LIVE_STATUS.test(p.status || '') || bidOf(p) != null);
-    return { now: marked || sorted[0] || null, next: sorted.filter(p => p !== (marked || sorted[0])).slice(0, 3) };
+    if (marked || demo.on || sorted[0]?.setNo == null) return { now: marked || sorted[0] || null, next: sorted.filter(p => p !== (marked || sorted[0])).slice(0, 3) };
+    const no = sorted[0].setNo, inSet = sorted.filter(p => p.setNo === no);
+    const nextSet = sorted.filter(p => p.setNo !== no);
+    return { set: { no, players: inSet, nextNo: nextSet[0]?.setNo, nextRole: setRole(nextSet.filter(p => p.setNo === nextSet[0]?.setNo)) }, now: null, next: [] };
+  }
+  function setRole(ps) {
+    const r = [...new Set(ps.map(p => role(p.role)))];
+    return r.length === 1 ? r[0] + (ps.length > 1 ? 's' : '') : 'mixed';
   }
   // The right side of the live card: his photo with the team bidding (or that bought him)
   // centred behind it. Animations are timed from when things changed, not from each redraw,
@@ -224,14 +233,22 @@
   function renderLive() {
     const el = $('#live');
     if (!data.teams.length) { el.innerHTML = ''; return; }
-    const { now, next } = upNow();
-    const latest = [...data.sold].sort((a, b) => (b.seenAt - a.seenAt) || (b.winningBid - a.winningBid)).slice(0, 5);
+    const { now, next, set } = upNow();
+    const latest = [...data.sold, ...data.unsold].sort((a, b) => (b.seenAt - a.seenAt) || ((b.winningBid || 0) - (a.winningBid || 0))).slice(0, 5);
     const when = startTime();
     const isLive = data.status !== 'upcoming' && data.status !== 'completed';
     const f = flash && Date.now() < flash.until ? flash.player : null;
 
     let main;
-    if (f) {
+    if (f && !f.soldTeam) {
+      main = `<div class="lv-main sold" ${tap(f)}>${figure(f, null)}
+        <p class="lv-k"><span class="hammer unsold">Unsold</span></p>
+        <h2 class="lv-name">${esc(f.displayName)}</h2>
+        <p class="lv-meta">${esc(role(f.role))} · ${esc(f.nationality)}</p>
+        <div class="lv-price num soft">${big(f.basePrice)}</div>
+        <p class="lv-cap">base price · no team bid</p>
+      </div>`;
+    } else if (f) {
       const t = teamOf(f.soldTeam?.shortName);
       main = `<div class="lv-main sold" ${tap(f)}>${figure(f, t)}
         <p class="lv-k"><span class="hammer">Sold</span></p>
@@ -239,6 +256,14 @@
         <p class="lv-meta">${esc(role(f.role))} · ${esc(f.nationality)}</p>
         <div class="lv-price num">${big(f.winningBid)}</div>
         <div class="lv-to">${logo(t, 'sm')}<span>to <b>${esc(t?.name || f.soldTeam?.shortName)}</b></span></div>
+      </div>`;
+    } else if (set && data.status !== 'completed') {
+      main = `<div class="lv-main lv-set">
+        <p class="lv-k">${isLive ? '<span class="pulse"></span>In play now' : 'First up'} · set ${esc(set.no)}</p>
+        <h2 class="lv-name">${esc(setRole(set.players))}</h2>
+        <p class="lv-meta">${plural(set.players.length, 'player', 'players')} left in this set, in an order drawn on the day</p>
+        <ul class="lv-setlist">${set.players.map(p => `<li ${tap(p)}>${photo(p)}<div><div class="who">${esc(p.displayName)}</div><div class="meta">${esc(p.nationality)} · base ${money(p.basePrice)}</div></div></li>`).join('')}</ul>
+        ${set.nextNo != null ? `<p class="lv-next">Then set ${esc(set.nextNo)}: ${esc(set.nextRole)}</p>` : ''}
       </div>`;
     } else if (now && data.status !== 'completed') {
       const bid = bidOf(now), bt = bidTeamOf(now), btTeam = bt && teamOf(bt.shortName || bt);
@@ -263,19 +288,19 @@
 
     const feed = latest.length ? latest.map(p => {
       const t = teamOf(p.soldTeam?.shortName);
-      return `<li ${tap(p)} class="${p.seenAt && Date.now() - p.seenAt < 180000 ? 'fresh' : ''}">${photo(p)}
-        <div><div class="who">${esc(p.displayName)}</div><div class="meta">to ${esc(p.soldTeam?.shortName)}</div></div>
-        <div class="amt num">${money(p.winningBid)}</div></li>`;
+      return `<li ${tap(p)} class="${p.seenAt && Date.now() - p.seenAt < 180000 ? 'fresh' : ''}${p.soldTeam ? '' : ' unsold'}">${photo(p)}
+        <div><div class="who">${esc(p.displayName)}</div><div class="meta">${p.soldTeam ? `to ${esc(p.soldTeam.shortName)}` : 'unsold'}</div></div>
+        <div class="amt num">${p.soldTeam ? money(p.winningBid) : '—'}</div></li>`;
     }).join('') : '';
     // the card's colour fades into the team bidding (or the buyer): set on the box that stays, so it can transition
     const who = f ? f.soldTeam?.shortName : now && data.status !== 'completed' ? bidTeamOf(now)?.shortName : latest[0] ? [...data.sold].sort((a, b) => b.winningBid - a.winningBid)[0].soldTeam?.shortName : null;
     el.style.setProperty('--tc', who ? color(who) : '#E0896A');
     // only animate when something new is shown (new player, a sale), not on every bid
-    const key = (f ? 'sold:' + f.id : now ? 'up:' + now.id : 'top') + '|' + latest.map(p => p.id).join(',');
+    const key = (f ? 'sold:' + f.id : set ? 'set:' + set.no + ':' + set.players.length : now ? 'up:' + now.id : 'top') + '|' + latest.map(p => p.id).join(',');
     el.classList.toggle('still', key === renderLive.key); renderLive.key = key;
     el.innerHTML = `${main}
       <div class="lv-feed">
-        <p class="lv-k">${data.status === 'completed' ? 'Top sales' : 'Latest sales'}</p>
+        <p class="lv-k">${data.status === 'completed' ? 'Top sales' : 'Latest results'}</p>
         ${feed ? `<ol class="rows">${feed}</ol>` : `<p class="lv-empty">Sales show up here as they happen.</p>`}
         ${latest.length ? '<button class="lv-all" data-go="sold">See all sold ›</button>' : '<button class="lv-all" data-go="list">See the full auction list ›</button>'}
       </div>`;
